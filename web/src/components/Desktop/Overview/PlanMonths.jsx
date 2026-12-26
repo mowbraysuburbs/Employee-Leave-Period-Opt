@@ -39,6 +39,7 @@ function groupMonths(months, breaks) {
 // strip the 1st of the next month shows its short name under the number (and a
 // dark line before it when a break runs into it). Holidays name themselves on hover.
 function Month({ months, dayInfo, highlight }) {
+  const hovering = highlight.size > 0
   const firstDay = `${months[0]}-01`
   const lastDay = `${months.at(-1)}-${String(daysIn(months.at(-1))).padStart(2, '0')}`
   const cells = []
@@ -68,10 +69,11 @@ function Month({ months, dayInfo, highlight }) {
           const weekday = i % 7
           const left = info.first || weekday === 0 || date === firstDay
           const right = info.last || weekday === 6 || date === lastDay
-          // Dates no ticked break uses fade; the hovered row's dates glow. One style
-          // per date, so a date in two breaks never gets a double outline.
+          // With no row hovered every date shows in full colour. While a row is
+          // hovered its dates glow and the rest fade (ticked ones stay solid). One
+          // style per date, so a date in two breaks never gets a double outline.
           const glow = highlight.has(date)
-          const dim = !info.ticked && !glow
+          const dim = hovering && !info.ticked && !glow
           return (
             <span
               key={date}
@@ -124,7 +126,7 @@ export function PlanKey() {
  * across are joined into one strip). Hovering a row in the
  * results makes that break glow here and scrolls it into view.
  * List periods (Custom, Easter, Christmas, next year) pass every option: all
- * their dates show (faint unless a ticked break uses them), so you see
+ * their dates show (faded only while another row is hovered), so you see
  * everything you're choosing from.
  *
  * Props:
@@ -166,18 +168,22 @@ export function PlanMonths({ period, breaks, ticked, keyOf = b => b.startDate, h
   const breakMonths = monthsIn(period.from, period.to).filter(m => [...dayInfo.keys()].some(d => d.startsWith(m)))
   const groups = groupMonths(breakMonths, breaks)
 
-  // Scroll the months (not the page) so the highlighted break's first day shows.
+  // Scroll the months (not the page) so the hovered break's month block sits at the
+  // top, title first, with nothing from the month before showing. Near the end it
+  // can't reach the top, so it stops at the bottom (scrollTo clamps), which still
+  // shows the whole block. A block taller than the view starts at the break instead.
   useEffect(() => {
     const box = scroller.current
     const target = hovered && box?.querySelector(`[data-date="${hovered.startDate}"]`)
     if (!target) return
-    if (bare) {
-      // Inside the side panel, which does the scrolling.
-      target.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      return
-    }
-    const top = target.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
-    box.scrollTo({ top: Math.max(0, top - 40), behavior: 'smooth' })
+    const section = target.closest('section')
+    // Inside the side panel, the panel does the scrolling.
+    const view = bare ? box.closest('[role="tabpanel"]') : box
+    if (!view) return
+    const fits = section.offsetHeight <= view.clientHeight - 16
+    const el = fits ? section : target
+    const top = el.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop
+    view.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
   }, [hovered, bare])
 
   if (breakMonths.length === 0) return null
