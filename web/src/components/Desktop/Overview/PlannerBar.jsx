@@ -1,8 +1,9 @@
 import { OverviewLeaveCard } from './OverviewLeaveCard'
+import { PeriodDropdown } from './PeriodDropdown'
 
 /**
- * Step 2 of the Overview, in line with step 1's heading: the leave card
- * (OverviewLeaveCard) and, beside it, Advanced filters in its own small
+ * The Overview's top bar: step 1, the leave period dropdown (PeriodDropdown),
+ * then step 2, the leave card (OverviewLeaveCard), and Advanced filters in its own small
  * window ("Advanced" over "filters", with "Off" or how many are on). The
  * filters open above the plan.
  *
@@ -12,6 +13,14 @@ export function PlannerBar({ planner, moreOpen, onMoreToggle }) {
   const on = planner.moreCount
   return (
     <section aria-label="Plan settings" className="shrink-0 flex gap-2">
+      <PeriodDropdown
+        periods={planner.periods}
+        period={planner.period}
+        months={planner.monthChoices}
+        onChangeMonths={planner.changeMonths}
+        selectedId={planner.period.id}
+        onSelect={planner.selectPeriod}
+      />
       <OverviewLeaveCard planner={planner} />
       <button
         type="button"

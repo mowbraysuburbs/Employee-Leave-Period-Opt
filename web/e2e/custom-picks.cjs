@@ -5,6 +5,8 @@
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173/';
 const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
+// The Overview's leave periods live in a dropdown on desktop: open it if it's closed (phones show them already).
+const periods = async pg => { const n = pg.getByRole('navigation', { name: 'Leave periods' }); const t = pg.getByRole('button', { name: /^Leave period:/ }); if (!(await n.count()) && (await t.count())) await t.click(); return n; };
 const year = new Date().getFullYear() + 1;
 
 (async () => {
@@ -14,12 +16,11 @@ const year = new Date().getFullYear() + 1;
   d.on('pageerror', e => errors.push(e.message));
   await d.addInitScript(() => localStorage.setItem('stretchmyleave.welcomeSeen', '1'));
   await d.goto(BASE);
-  const nav = d.getByRole('navigation', { name: 'Leave periods' });
   const add = d.getByRole('button', { name: /Add to summary|Added/ }).first();
   check('themed period: no step 3', (await d.getByRole('radiogroup', { name: 'Show which list' }).count()) === 0);
   // Christmas holidays at 4 days: the Christmas + New Year join is ticked, its long weekends are hidden,
   // and the line is about 4 (no "Use 10").
-  await nav.getByRole('button', { name: /^Christmas/ }).first().click();
+  await (await periods(d)).getByRole('button', { name: /^Christmas/ }).first().click();
   await d.getByRole('radiogroup', { name: 'Leave days to plan' }).getByRole('radio', { name: /^4/ }).click();
   const xline = await d.getByRole('status').first().innerText();
   check('Christmas, 4 days: the line is about 4 leave days', /4 leave days join Christmas \+ New Year/.test(xline) && (await d.getByRole('button', { name: /^Use / }).count()) === 0, xline);
@@ -38,26 +39,26 @@ const year = new Date().getFullYear() + 1;
   check('Christmas: MIN on 2, 3 skipped (can\'t be picked)', (await lim.getByRole('radio', { name: /^2 \(first proper break\)/ }).count()) === 1 && await lim.getByRole('radio', { name: /^3 / }).isDisabled());
 
   // Easter (limit still 4 from Christmas): capped at the join (3); 4–10 skipped; the rest goes to the Calendar.
-  await nav.getByRole('button', { name: /^Easter/ }).first().click();
+  await (await periods(d)).getByRole('button', { name: /^Easter/ }).first().click();
   const eline = await d.getByRole('status').first().innerText();
   check('Easter past the join: capped at 3, 4–10 skipped, the rest to the Calendar', /3 leave days join Human Rights Day \+ Easter/.test(eline) && /use your other \d+ on the Calendar/.test(eline) && await lim.getByRole('radio', { name: /^5 / }).isDisabled() && (await d.getByRole('button', { name: 'Use on the Calendar →' }).count()) === 1, eline);
 
-  await nav.getByRole('button', { name: 'Custom dates' }).click();
+  await (await periods(d)).getByRole('button', { name: 'Custom dates' }).click();
   const limit = d.getByRole('radiogroup', { name: 'Leave days to plan' });
   // March: both long weekends are free, so 1–2 add nothing (skipped); 3 joins Human Rights Day + Easter; no step 3.
-  await d.selectOption('#overview-from-month', `${year}-03`);
-  await d.selectOption('#overview-to-month', `${year}-03`);
+  await periods(d); await d.selectOption('#overview-from-month', `${year}-03`);
+  await periods(d); await d.selectOption('#overview-to-month', `${year}-03`);
   check('March: 1–2 skipped (long weekends already free)', await limit.getByRole('radio', { name: /^1 / }).isDisabled() && await limit.getByRole('radio', { name: /^2 / }).isDisabled());
   check('March: JOINS tag on the joining number', (await limit.getByRole('radio', { name: /joins Human Rights Day \+ Easter/ }).count()) === 1);
   check('March: holidays that join = no step 3', (await d.getByRole('radiogroup', { name: 'Show which list' }).count()) === 0);
   await limit.getByRole('radio', { name: /^3/ }).click();
   check('March, 3 days: the joined break (pick one)', /3 leave days join Human Rights Day \+ Easter/.test(await d.getByRole('status').first().innerText()) && (await d.getByRole('table', { name: 'Options to pick from' }).getByRole('checkbox').count()) > 0, await d.getByRole('status').first().innerText());
   // February: no holidays, every week the same.
-  await d.selectOption('#overview-from-month', `${year}-02`);
-  await d.selectOption('#overview-to-month', `${year}-02`);
+  await periods(d); await d.selectOption('#overview-from-month', `${year}-02`);
+  await periods(d); await d.selectOption('#overview-to-month', `${year}-02`);
   check('February: no holidays line', /No public holidays/.test(await d.getByRole('status').first().innerText()), await d.getByRole('status').first().innerText());
-  await d.selectOption('#overview-from-month', `${year}-03`);
-  await d.selectOption('#overview-to-month', `${year}-10`);
+  await periods(d); await d.selectOption('#overview-from-month', `${year}-03`);
+  await periods(d); await d.selectOption('#overview-to-month', `${year}-10`);
   await limit.getByRole('radio', { name: /^4/ }).click();
   check('Mar–Oct: one list (joins first, then short breaks), no long-break section, no step 3', (await d.getByRole('table', { name: 'Options to pick from' }).getByRole('rowgroup', { name: 'One long break' }).count()) === 0 && (await d.getByRole('radiogroup', { name: 'Show which list' }).count()) === 0);
   const table = d.getByRole('table', { name: 'Options to pick from' });
@@ -85,9 +86,9 @@ const year = new Date().getFullYear() + 1;
   r.on('pageerror', e => errors.push(e.message));
   await r.addInitScript(() => localStorage.setItem('stretchmyleave.welcomeSeen', '1'));
   await r.goto(BASE);
-  await r.getByRole('navigation', { name: 'Leave periods' }).getByRole('button', { name: 'Custom dates' }).click();
-  await r.selectOption('#overview-from-month', `${year}-03`);
-  await r.selectOption('#overview-to-month', `${year}-10`);
+  await (await periods(r)).getByRole('button', { name: 'Custom dates' }).click();
+  await periods(r); await r.selectOption('#overview-from-month', `${year}-03`);
+  await periods(r); await r.selectOption('#overview-to-month', `${year}-10`);
   await r.getByRole('radiogroup', { name: 'Leave days to plan' }).getByRole('radio', { name: /^4/ }).click();
   await r.getByRole('table', { name: 'Options to pick from' }).getByRole('checkbox').first().check();
   const rest = r.getByRole('button', { name: 'Use on the Calendar →' });

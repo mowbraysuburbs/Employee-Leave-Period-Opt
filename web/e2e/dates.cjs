@@ -6,6 +6,8 @@
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173/';
 const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL ') + n + (x ? '  [' + x + ']' : ''));
+// The Overview's leave periods live in a dropdown on desktop: open it if it's closed (phones show them already).
+const periods = async pg => { const n = pg.getByRole('navigation', { name: 'Leave periods' }); const t = pg.getByRole('button', { name: /^Leave period:/ }); if (!(await n.count()) && (await t.count())) await t.click(); return n; };
 
 const now = new Date();
 const month = n => { const d = new Date(now.getFullYear(), now.getMonth() + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` };
@@ -37,13 +39,12 @@ const title = m => `${NAMES[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}`;
 
   // The Overview's Custom card uses whole months (From / To), the other follows so From ≤ To.
   await d.getByRole('button', { name: 'Overview' }).click();
-  const nav = d.getByRole('navigation', { name: 'Leave periods' });
   const s = d.locator('#overview-from-month'), e = d.locator('#overview-to-month');
-  await nav.getByRole('button', { name: /^School holidays/ }).click();
-  const months = await s.locator('option:not([disabled])').evaluateAll(os => os.map(o => o.value));
+  await (await periods(d)).getByRole('button', { name: /^School holidays/ }).click();
+  await periods(d); const months = await s.locator('option:not([disabled])').evaluateAll(os => os.map(o => o.value));
   const end0 = await e.inputValue();
   const later = months.find(m => m > end0) ?? months.at(-1);
-  await s.selectOption(later);
+  await periods(d); await s.selectOption(later);
   check('Overview: From past To moves To along', (await e.inputValue()) === later, (await s.inputValue()) + '–' + (await e.inputValue()));
   check('Overview: the plan becomes Custom', /Custom dates/.test(await d.getByRole('article').locator('h3').innerText()));
   check('Overview: Custom months stop at the last date\'s month', months.at(-1) === LAST, months.at(-1));
