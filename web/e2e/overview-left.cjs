@@ -4,6 +4,8 @@
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173/';
 const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  [' + x + ']' : ''));
+// The Overview's leave periods live in a dropdown on desktop: open it if it's closed (phones show them already).
+const periods = async pg => { const n = pg.getByRole('navigation', { name: 'Leave periods' }); const t = pg.getByRole('button', { name: /^Leave period:/ }); if (!(await n.count()) && (await t.count())) await t.click(); return n; };
 
 (async () => {
   const b = await chromium.launch(); const errors = [];
@@ -11,7 +13,6 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
   p.on('pageerror', e => errors.push(e.message));
   await p.addInitScript(() => { localStorage.setItem('stretchmyleave.welcomeSeen', '1'); localStorage.setItem('stretchmyleave.calendarTourSeen', '1'); localStorage.setItem('stretchmyleave.panelCollapsed', 'false') });
   await p.goto(BASE); await p.evaluate(() => { localStorage.removeItem('stretchmyleave.desktopBreaks'); localStorage.removeItem('stretchmyleave.settings') }); await p.reload();
-  const nav = p.getByRole('navigation', { name: 'Leave periods' });
   // Step 2's leave card: the limit is its dropdown; then pick that many leave days if the number can be picked.
   const pickLimit = async n => {
     await p.locator('#overview-limit').selectOption(String(n));
@@ -28,7 +29,7 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
   const rows = async () => (await p.getByRole('article').innerText()).replace(/Add to summary \(\d+\)|Added ✓/, '');
 
   await pickLimit(6);
-  await nav.getByRole('button', { name: /^Christmas/ }).click();
+  await (await periods(p)).getByRole('button', { name: /^Christmas/ }).click();
   // Christmas starts with nothing ticked: pick the first row.
   await p.getByRole('table', { name: 'Options to pick from' }).locator('input:not(:disabled)').first().check(); 
   const used = await planLeave();
@@ -40,7 +41,7 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
   check('after Add, it shows Added ✓', (await p.getByRole('button', { name: 'Added ✓' }).count()) === 1);
 
   await pickLimit(10);
-  await nav.getByRole('button', { name: /^School holidays/ }).click();
+  await (await periods(p)).getByRole('button', { name: /^School holidays/ }).click();
   // Snap to what's left (you can also pick more; Add then waits).
   await p.getByRole('button', { name: /^Snap to/ }).click();
   const used2 = await planLeave();
@@ -55,7 +56,7 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
 
   // Limit down to what's in the Summary: nothing left.
   await pickLimit(used);
-  await nav.getByRole('button', { name: /^Easter/ }).click();
+  await (await periods(p)).getByRole('button', { name: /^Easter/ }).click();
   const msg = await p.getByRole('article').innerText();
   const card0 = await p.locator('[data-tour=limit]').innerText();
   check('nothing left: None left, Snap greyed, still explorable', /None left/.test(card0) && await p.getByRole('button', { name: 'No days left' }).isDisabled() && msg.length > 0, card0.replace(/\n/g, ' '));

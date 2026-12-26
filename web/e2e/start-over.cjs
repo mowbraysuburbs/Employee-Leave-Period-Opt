@@ -4,6 +4,8 @@
 const { chromium } = require('playwright');
 const BASE = process.env.BASE_URL || 'http://localhost:5173/';
 const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL ') + n + (x !== '' ? '  [' + x + ']' : ''));
+// The Overview's leave periods live in a dropdown on desktop: open it if it's closed (phones show them already).
+const periods = async pg => { const n = pg.getByRole('navigation', { name: 'Leave periods' }); const t = pg.getByRole('button', { name: /^Leave period:/ }); if (!(await n.count()) && (await t.count())) await t.click(); return n; };
 
 (async () => {
   const b = await chromium.launch(); const errors = [];
@@ -14,9 +16,9 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
   // Keep a break that has other equal start dates: Custom February (no holidays), 3 leave days:
   // Wed – Sun, which can also start Thu, Fri or Sat. Then put the limit back to 10.
   const nextYear = new Date().getFullYear() + 1;
-  await d.getByRole('navigation', { name: 'Leave periods' }).getByRole('button', { name: 'Custom dates' }).click();
-  await d.selectOption('#overview-from-month', `${nextYear}-02`);
-  await d.selectOption('#overview-to-month', `${nextYear}-02`);
+  await (await periods(d)).getByRole('button', { name: 'Custom dates' }).click();
+  await periods(d); await d.selectOption('#overview-from-month', `${nextYear}-02`);
+  await periods(d); await d.selectOption('#overview-to-month', `${nextYear}-02`);
   await d.getByRole('radiogroup', { name: 'Leave days to plan' }).getByRole('radio', { name: /^3/ }).click();
   await d.getByRole('table', { name: 'Options to pick from' }).getByRole('checkbox').first().check();
   await d.getByRole('button', { name: /Add to summary/ }).click();
@@ -66,7 +68,7 @@ const res = []; const check = (n, ok, x = '') => res.push((ok ? 'PASS ' : 'FAIL 
 
   // Phone: Clear all from the Summary sheet.
   const p = d; await p.setViewportSize({ width: 390, height: 844 }); await p.reload(); await p.waitForTimeout(300);
-  await p.getByRole('navigation', { name: 'Leave periods' }).getByRole('button', { name: 'Christmas' }).click();
+  await (await periods(p)).getByRole('button', { name: 'Christmas' }).click();
   // Christmas starts with nothing ticked: pick the first row.
   await p.getByRole('table', { name: 'Options to pick from' }).locator('input:not(:disabled)').first().check(); 
   await p.getByRole('button', { name: /Add to summary/ }).click();
